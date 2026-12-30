@@ -3,3 +3,6 @@ name = "rustfin"
 version = "0.1.0"
 edition = "2024"
 publish = false
+
+[dependencies]
+winit = { version = "0.30", default-features = false, features = ["x11"] }
