@@ -4,6 +4,14 @@
 
 **Project status** — The starter binary prints its name and version, then exits. The desktop window, Jellyfin connection and playback are planned. No license has been selected.
 
+## Develop in VS Code with Docker
+
+1. Start Docker with Linux containers and install the VS Code **Dev Containers** extension.
+2. Open the repository folder in VS Code. Press `Ctrl+Shift+P` and select **Dev Containers: Reopen in Container**.
+3. Run `cargo run --locked` in the container terminal. The starter prints `Rustfin 0.1.0`.
+
+VS Code installs rust-analyzer inside the container, where it can use Rust and Cargo without a host Rust installation. Cargo keeps Linux build artifacts separate from the host's `target/` directory. Use the development checks below in the same terminal.
+
 ## Run locally
 
 Install [stable Rust with Cargo](https://rustup.rs/) and the platform build tools recommended by the installer. From the repository root, run `cargo run --locked`. The current build prints `Rustfin 0.1.0`. It needs no server, libmpv or third-party crates.
