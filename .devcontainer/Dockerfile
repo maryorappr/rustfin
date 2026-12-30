@@ -1,0 +1,4 @@
+FROM mcr.microsoft.com/devcontainers/rust:1-bookworm
+
+# VS Code writes server files before onCreateCommand can fix volume ownership.
+RUN install -d -o vscode -g vscode /home/vscode/.vscode-server /home/vscode/.vscode-server/extensions

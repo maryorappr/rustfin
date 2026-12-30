@@ -1,6 +1,6 @@
 {
   "name": "Rustfin",
-  "image": "mcr.microsoft.com/devcontainers/rust:1-bookworm",
+  "build": { "dockerfile": "Dockerfile" },
   "remoteUser": "vscode",
   "containerEnv": {
     "CARGO_TARGET_DIR": "/home/vscode/rustfin-target"
