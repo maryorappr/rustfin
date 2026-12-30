@@ -12,6 +12,12 @@
 
 VS Code installs rust-analyzer inside the container, where it can use Rust and Cargo without a host Rust installation. Cargo keeps Linux build artifacts separate from the host's `target/` directory. Use the development checks below in the same terminal.
 
+### Rebuilding the dev container
+
+For an existing container, run **Dev Containers: Rebuild Container** once to enable persistent storage. The first rebuild discards the old container's local data, including Codex history. Save anything you need first. Expect to download extensions and sign in to Codex once more.
+
+Subsequent rebuilds in the same workspace reuse Docker volumes for Codex settings, credentials and history, VS Code extensions, Cargo registry and Git dependencies, and Linux build artifacts. Only use Codex in a trusted workspace. Deleting these volumes removes their contents. Keep credentials out of the repository.
+
 ## Run locally
 
 Install [stable Rust with Cargo](https://rustup.rs/) and the platform build tools recommended by the installer. From the repository root, run `cargo run --locked`. The current build prints `Rustfin 0.1.0`. It needs no server, libmpv or third-party crates.
