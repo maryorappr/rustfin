@@ -18,6 +18,17 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
+### Optional Docker checks
+
+With Docker running Linux containers, run these commands from the repository root. No host Rust installation is required.
+
+```sh
+docker build -t rustfin-dev .
+docker run --rm rustfin-dev
+```
+
+The build checks formatting, runs Clippy and tests, and compiles the Linux release binary. Rebuild after editing the source. The container prints the version and exits. Desktop windows and media playback need separate native testing.
+
 ## Release builds
 
 Pushing a version tag such as `v0.1.0` runs the [release workflow](.github/workflows/ci.yml). Once all six builds pass, it creates a **draft GitHub release** with Windows ZIP archives and macOS and Linux tarballs for x64 and ARM64. Review the draft before publishing. Windows x64 remains the first target for desktop playback.
