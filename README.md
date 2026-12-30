@@ -2,11 +2,27 @@
 
 **A native Rust desktop media player for Jellyfin.** The first target is Windows x64. Rustfin will connect directly to an existing Jellyfin server and use libmpv for video and audio playback.
 
-**Project status** — The starter binary prints its name and version, then exits. The desktop window, Jellyfin connection and playback are planned. No license has been selected.
+**Project status** — The starter binary loads device preferences, prints its name and version, then exits. The desktop window, Jellyfin connection and playback are planned. No license has been selected.
 
 ## Run locally
 
-Install [stable Rust with Cargo](https://rustup.rs/) and the platform build tools recommended by the installer. From the repository root, run `cargo run --locked`. The current build prints `Rustfin 0.1.0`. It needs no server, libmpv or third-party crates.
+Install [stable Rust with Cargo](https://rustup.rs/) and the platform build tools recommended by the installer. From the repository root, run `cargo run --locked`. The current build prints `Rustfin 0.1.0`. It needs no server or libmpv. Cargo downloads the locked dependencies on the first build.
+
+### Preferences
+
+Rustfin reads optional device preferences at startup. It does not write this file yet, and no window uses the settings yet.
+
+| Platform | File |
+|---|---|
+| Windows | `%APPDATA%\rustfin\preferences.json` |
+| macOS | `~/Library/Application Support/rustfin/preferences.json` |
+| Linux | `$XDG_CONFIG_HOME/rustfin/preferences.json`, or `~/.config/rustfin/preferences.json` |
+
+```json
+{ "version": 1, "theme": "dark", "reduced_motion": true }
+```
+
+`theme` is `system`, `light` or `dark`. Omitted settings use their defaults. If the file is malformed, unreadable or from an unsupported version, Rustfin starts with defaults, prints a warning without the file's contents and leaves the file unchanged.
 
 ## Development checks
 
@@ -61,7 +77,7 @@ These are initial estimates for one experienced developer. Allow **8–13 days**
 
 ## First sprint
 
-- **Day 1** — Add startup preferences and launch a windowed Home screen.
+- **Day 1** — Launch a windowed Home screen using the startup state.
 - **Days 2–3** — Embed libmpv, draw a playback overlay and test resizing, keyboard focus and teardown using synthetic media.
 - **Days 4–5** — Verify hardware and software decoding, select the UI toolkit and start the Jellyfin login flow if the rendering checks pass.
 
