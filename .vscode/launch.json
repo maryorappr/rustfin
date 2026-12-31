@@ -1,0 +1,18 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Debug Rustfin",
+      "cargo": {
+        "args": ["build", "--bin=rustfin", "--locked"],
+        "filter": {
+          "name": "rustfin",
+          "kind": "bin"
+        }
+      },
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}
