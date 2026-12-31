@@ -2,7 +2,7 @@
 
 **A native Rust desktop media player for Jellyfin.** The first target is Windows x64. Rustfin will connect directly to an existing Jellyfin server and use libmpv for video and audio playback.
 
-**Project status** — Rustfin plays local video and audio files in a native window through libmpv, on Linux (X11 or XWayland). Windows support compiles but has not yet been tested by playing media. Jellyfin connection and streaming are planned. No license has been selected.
+**Project status** — Rustfin plays local video and audio files in a native window through libmpv, on Linux (X11 or XWayland). Windows support compiles but has not yet been tested by playing media. It loads device preferences at startup. Jellyfin connection and streaming are planned. No license has been selected.
 
 ## Develop in VS Code with Docker
 
@@ -71,6 +71,22 @@ File chooser and drop limitations:
 - HDR output and color management are untested.
 - Only open files you trust. Media parsers run inside the Rustfin process, and playlist files can refer to other files or network streams.
 
+### Preferences
+
+Rustfin reads optional device preferences at startup, including for `--version` and `--help`. It does not write this file yet. `theme` is requested for the native window and its title bar; a Linux window manager may ignore it. `reduced_motion` has no effect yet.
+
+| Platform | File |
+|---|---|
+| Windows | `%APPDATA%\rustfin\preferences.json` |
+| macOS | `~/Library/Application Support/rustfin/preferences.json` |
+| Linux | `$XDG_CONFIG_HOME/rustfin/preferences.json`, or `~/.config/rustfin/preferences.json` |
+
+```json
+{ "version": 1, "theme": "dark", "reduced_motion": true }
+```
+
+`theme` is `system`, `light` or `dark`. Omitted settings use their defaults. If the file is malformed, unreadable or from an unsupported version, Rustfin starts with defaults, prints a warning without the file's contents and leaves the file unchanged.
+
 ## Development checks
 
 Run the same formatting, lint and test checks as CI from the repository root.
@@ -130,7 +146,7 @@ These are initial estimates for one experienced developer. Allow **8–13 days**
 
 ## First sprint
 
-- **Day 1** — Add startup preferences and launch a windowed Home screen.
+- **Day 1** — Launch a windowed Home screen using the startup state.
 - **Days 2–3** — Embed libmpv, draw a playback overlay and test resizing, keyboard focus and teardown using synthetic media.
 - **Days 4–5** — Verify hardware and software decoding, select the UI toolkit and start the Jellyfin login flow if the rendering checks pass.
 

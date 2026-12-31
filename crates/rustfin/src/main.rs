@@ -3,8 +3,12 @@ mod chooser;
 mod cli;
 mod player;
 
+use std::env;
 use std::io::{self, Write};
 use std::process::ExitCode;
+
+use rustfin::Startup;
+use rustfin::config::{Preferences, preferences_path, read_preferences};
 
 fn main() -> ExitCode {
     match run() {
@@ -17,14 +21,31 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let command = cli::parse(std::env::args_os().skip(1))
-        .map_err(|error| format!("{error}\n{}", cli::USAGE))?;
+    let command =
+        cli::parse(env::args_os().skip(1)).map_err(|error| format!("{error}\n{}", cli::USAGE))?;
+    // Every valid command loads preferences, so `--version` can check them
+    // without a display or libmpv.
+    let startup = load_startup();
     write_banner(io::stdout().lock())?;
     match command {
         cli::Command::Version => Ok(()),
         cli::Command::Help => Ok(writeln!(io::stdout(), "{}", cli::USAGE)?),
-        cli::Command::Play(file) => app::run(file),
+        cli::Command::Play(file) => app::run(file, startup.preferences.theme),
     }
+}
+
+/// Loads the saved preferences. Unusable ones cause a warning, never a failure.
+fn load_startup() -> Startup {
+    let loaded = match preferences_path(|name| env::var_os(name)) {
+        Some(path) => read_preferences(&path),
+        None => Ok(Preferences::default()),
+    };
+    let startup = Startup::new(loaded);
+    if let Some(error) = startup.recovered_from {
+        // Startup must continue even when stderr is closed.
+        let _ = writeln!(io::stderr(), "Using default preferences: {error}.");
+    }
+    startup
 }
 
 fn write_banner(mut output: impl Write) -> io::Result<()> {

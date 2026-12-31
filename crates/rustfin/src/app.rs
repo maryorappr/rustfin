@@ -2,6 +2,7 @@
 
 use crate::chooser;
 use crate::player::mpv::{Event, Output, Player};
+use rustfin::config::Theme;
 use std::path::{Path, PathBuf};
 use winit::{
     application::ApplicationHandler,
@@ -50,13 +51,23 @@ fn resolve_file(path: &Path) -> Result<PathBuf, String> {
     std::path::absolute(path).map_err(|error| describe(error.to_string()))
 }
 
-pub fn run(file: Option<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
+/// The theme to request for the window. `None` follows the system.
+fn window_theme(theme: Theme) -> Option<winit::window::Theme> {
+    match theme {
+        Theme::System => None,
+        Theme::Light => Some(winit::window::Theme::Light),
+        Theme::Dark => Some(winit::window::Theme::Dark),
+    }
+}
+
+pub fn run(file: Option<PathBuf>, theme: Theme) -> Result<(), Box<dyn std::error::Error>> {
     chooser::init_logging();
     let event_loop = EventLoop::<UserEvent>::with_user_event().build()?;
     let mut app = Rustfin {
         proxy: event_loop.create_proxy(),
         player: None,
         window: None,
+        theme,
         pending_file: file,
         current_name: String::new(),
         choosing_file: false,
@@ -74,6 +85,7 @@ struct Rustfin {
     // Declared before `window` so the player is always dropped first.
     player: Option<Player>,
     window: Option<Window>,
+    theme: Theme,
     pending_file: Option<PathBuf>,
     current_name: String,
     choosing_file: bool,
@@ -82,7 +94,9 @@ struct Rustfin {
 
 impl Rustfin {
     fn start(&mut self, event_loop: &ActiveEventLoop) -> Result<(), Box<dyn std::error::Error>> {
-        let attributes = Window::default_attributes().with_title("Rustfin");
+        let attributes = Window::default_attributes()
+            .with_title("Rustfin")
+            .with_theme(window_theme(self.theme));
         let window = event_loop.create_window(attributes)?;
         let id = match window.window_handle()?.as_raw() {
             RawWindowHandle::Xlib(handle) => handle.window as i64,
@@ -256,6 +270,14 @@ impl ApplicationHandler<UserEvent> for Rustfin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_theme_sets_the_window_theme() {
+        use winit::window::Theme as WindowTheme;
+        assert_eq!(window_theme(Theme::System), None);
+        assert_eq!(window_theme(Theme::Light), Some(WindowTheme::Light));
+        assert_eq!(window_theme(Theme::Dark), Some(WindowTheme::Dark));
+    }
 
     #[test]
     fn keys_map_to_playback_actions() {

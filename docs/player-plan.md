@@ -10,11 +10,11 @@
 
 ## Global constraints
 
-The base build must pass offline tests without a server or companion service. Use a disposable stock server for integration checks. All task paths are relative to `crates/rustfin/` unless explicitly marked as workspace paths. Add module exports and a test harness before the first startup integration test. Signatures describe module boundaries, with shared ID and time types defined in the owning module.
+The base build must pass offline tests without a server or companion service. Use a disposable stock server for integration checks. All task paths are relative to `crates/rustfin/` unless explicitly marked as workspace paths. Signatures describe module boundaries, with shared ID and time types defined in the owning module.
 
 ## Current status
 
-The [binary](../crates/rustfin/src/main.rs) plays local files in a native winit window through libmpv on Linux (X11 or XWayland), with keyboard controls, a file chooser and drag and drop. Windows support compiles but has not been tested by playing media. The player adapter is in `src/player/mpv.rs`, with tests in the same file. Preferences, a Home screen, the toolkit decision (GPUI or Slint), packaging and all Jellyfin features are still to do, so the unchecked items below remain open, including where part of the behavior exists.
+The [binary](../crates/rustfin/src/main.rs) plays local files in a native winit window through libmpv on Linux (X11 or XWayland), with keyboard controls, a file chooser and drag and drop. Windows support compiles but has not been tested by playing media. The player adapter is in `src/player/mpv.rs`, with tests in the same file. At startup the binary loads versioned preferences and requests the saved theme for the window. A Home screen, preference editing, the toolkit decision (GPUI or Slint), packaging and all Jellyfin features are still to do, so the unchecked items below remain open, including where part of the behavior exists.
 
 ## Review focus
 
@@ -62,11 +62,11 @@ For each task, first add the named test file and verify the expected failure. Im
 **Interface** — `load_preferences(bytes: &[u8]) -> Result<Preferences>`
 
 - [x] Create a Cargo workspace and rustfin crate, lock dependencies and set up CI for formatting, linting and tests.
-- [ ] Add `tests/startup.rs`. fresh_profile opens Home windowed. corrupt_preferences recovers. No optional service is configured.
-- [ ] Run `cargo test -p rustfin --test startup` and confirm the test fails for the missing behavior.
-- [ ] Implement in `src/lib.rs`, `src/main.rs`, `src/config.rs`. Load versioned preferences with safe defaults and recover malformed settings without exposing account data.
-- [ ] Rerun `cargo test -p rustfin --test startup`. Confirm the suite and applicable manual checks pass.
-- [ ] Commit the reviewed files and required exports with the message `Implement workspace and ci`.
+- [x] Add `tests/startup.rs`. fresh_profile opens Home windowed. corrupt_preferences recovers. No optional service is configured.
+- [x] Run `cargo test -p rustfin --test startup` and confirm the test fails for the missing behavior.
+- [x] Implement in `src/lib.rs`, `src/main.rs`, `src/config.rs`. Load versioned preferences with safe defaults and recover malformed settings without exposing account data.
+- [x] Rerun `cargo test -p rustfin --test startup`. Confirm the suite and applicable manual checks pass.
+- [x] Commit the reviewed files and required exports with the message `feat: add startup preferences`.
 
 ### 2. Video surface and rendering
 
