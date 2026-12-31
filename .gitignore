@@ -14,7 +14,8 @@
 /local/
 /private/
 /captures/
-.vscode/
+**/.vscode/*
+!/.vscode/launch.json
 .idea/
 .DS_Store
 Thumbs.db

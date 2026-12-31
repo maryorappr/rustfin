@@ -1,0 +1,21 @@
+{
+  "name": "Rustfin",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "vscode",
+  "containerEnv": {
+    "CARGO_TARGET_DIR": "/home/vscode/rustfin-target"
+  },
+  "mounts": [
+    "source=rustfin-${devcontainerId}-codex,target=/home/vscode/.codex,type=volume",
+    "source=rustfin-${devcontainerId}-extensions,target=/home/vscode/.vscode-server/extensions,type=volume",
+    "source=rustfin-${devcontainerId}-registry,target=/usr/local/cargo/registry,type=volume",
+    "source=rustfin-${devcontainerId}-git,target=/usr/local/cargo/git,type=volume",
+    "source=rustfin-${devcontainerId}-target,target=/home/vscode/rustfin-target,type=volume"
+  ],
+  "onCreateCommand": "sudo chown vscode:vscode ~/.codex ~/.vscode-server ~/.vscode-server/extensions /usr/local/cargo/registry /usr/local/cargo/git \"$CARGO_TARGET_DIR\" && chmod 700 ~/.codex",
+  "customizations": {
+    "vscode": {
+      "extensions": ["rust-lang.rust-analyzer", "vadimcn.vscode-lldb", "openai.chatgpt"]
+    }
+  }
+}

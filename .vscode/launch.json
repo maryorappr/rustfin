@@ -1,0 +1,76 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "lldb",
+      "request": "launch",
+      "name": "Debug Rustfin",
+      "cargo": {
+        "args": [
+          "build",
+          "--bin=rustfin",
+          "--locked"
+        ],
+        "filter": {
+          "name": "rustfin",
+          "kind": "bin"
+        }
+      },
+      "windows": {
+        "cargo": {
+          "args": [
+            "build",
+            "--bin=rustfin",
+            "--locked"
+          ],
+          "filter": {
+            "name": "rustfin",
+            "kind": "bin"
+          },
+          "env": {
+            "PATH": "${env:PATH};${env:USERPROFILE}\\.cargo\\bin"
+          }
+        }
+      },
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Run Rustfin",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "cargo run --locked",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Run tests",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "cargo test --workspace --locked",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Check formatting",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "cargo fmt --all -- --check",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Run Clippy",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "cargo clippy --workspace --all-targets --locked -- -D warnings",
+      "cwd": "${workspaceFolder}"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Run all checks",
+      "configurations": [
+        "Run tests",
+        "Check formatting",
+        "Run Clippy"
+      ]
+    }
+  ]
+}

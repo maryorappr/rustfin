@@ -10,7 +10,11 @@
 
 ## Global constraints
 
-The base build must pass offline tests without a server or companion service. Use a disposable stock server for integration checks. All task paths are relative to `crates/rustfin/` unless explicitly marked as workspace paths. The [starter binary](../crates/rustfin/src/main.rs) loads preferences, prints the package version and exits. Signatures describe module boundaries, with shared ID and time types defined in the owning module.
+The base build must pass offline tests without a server or companion service. Use a disposable stock server for integration checks. All task paths are relative to `crates/rustfin/` unless explicitly marked as workspace paths. Signatures describe module boundaries, with shared ID and time types defined in the owning module.
+
+## Current status
+
+The [binary](../crates/rustfin/src/main.rs) plays local files in a native winit window through libmpv on Linux (X11 or XWayland), with keyboard controls, a file chooser and drag and drop. On Windows, only automated tests with short, silent, uncompressed test clips have been run, on one machine. Compressed formats, sound and manual playback have not been checked there. The player adapter is in `src/player/mpv.rs`, with tests in the same file and in `tests/surface.rs`. Tests that need libmpv are skipped by default. At startup the binary loads versioned preferences and requests the saved theme for the window. A Home screen, preference editing, the toolkit decision (GPUI or Slint), packaging and all Jellyfin features are still to do, so the unchecked items below remain open, including where part of the behavior exists.
 
 ## Review focus
 
@@ -69,9 +73,9 @@ For each task, first add the named test file and verify the expected failure. Im
 **Interface** — `open(source: PlaybackSource) -> Result<PlayerHandle>`
 
 - [ ] Add `tests/surface.rs`. drop_releases_player and repeated_open_close pass. Verify a 30-minute sample, resizing, fullscreen transitions, GPU decode and software fallback. Record the toolkit decision.
-- [ ] Run `cargo test -p rustfin --test surface` and confirm the test fails for the missing behavior.
+- [ ] Run `cargo test -p rustfin --test surface -- --ignored` and confirm the test fails for the missing behavior. Without `--ignored`, no surface test runs. On Windows, use the PowerShell command in the [README](../README.md#development-checks) instead, so the tests can find `libmpv-2.dll`.
 - [ ] Implement in `src/player/mpv.rs`, `src/ui/surface.rs`. Prototype GPUI and Slint with the same libmpv surface. Choose one based on GPU presentation, overlays, DPI, keyboard focus, accessibility and packaging. Keep callbacks off the UI thread and synchronize teardown.
-- [ ] Rerun `cargo test -p rustfin --test surface`. Confirm the suite and applicable manual checks pass.
+- [ ] Rerun `cargo test -p rustfin --test surface -- --ignored`, or the README's PowerShell command on Windows. Confirm the suite and applicable manual checks pass.
 - [ ] Commit the reviewed files and required exports with the message `Implement video surface and rendering`.
 
 <a id="phase-1"></a>

@@ -1,6 +1,10 @@
-//! Rustfin application state, kept separate from the desktop toolkit.
+//! Rustfin's startup state, preferences and libmpv player.
+//!
+//! The window and its input handling live in the binary. The player only needs a
+//! native window handle to render into.
 
 pub mod config;
+pub mod player;
 
 use config::{Preferences, PreferencesError};
 

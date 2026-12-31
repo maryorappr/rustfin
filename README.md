@@ -2,15 +2,80 @@
 
 **A native Rust desktop media player for Jellyfin.** The first target is Windows x64. Rustfin will connect directly to an existing Jellyfin server and use libmpv for video and audio playback.
 
-**Project status** — The starter binary loads device preferences, prints its name and version, then exits. The desktop window, Jellyfin connection and playback are planned. No license has been selected.
+**Project status** — Rustfin plays local video and audio files in a native window through libmpv, on Linux (X11 or XWayland). On Windows, only automated tests with short, silent, uncompressed test clips have been run, on one machine. Compressed formats, sound and manual playback have not been checked there. It loads device preferences at startup. Jellyfin connection and streaming are planned. No license has been selected.
+
+## Develop in VS Code with Docker
+
+1. Start Docker with Linux containers and install the VS Code **Dev Containers** extension.
+2. Open the repository folder in VS Code. Press `Ctrl+Shift+P` and select **Dev Containers: Reopen in Container**.
+3. Run `cargo run --locked -- "path/to/a video.mkv"` in the container terminal. This requires an X11 or XWayland display accessible from the container. The container includes libmpv and zenity, but is not configured to reach a host audio device, so expect silent playback there unless you forward PulseAudio or PipeWire. Without a display, run `cargo run --locked -- --version` to print the version and exit. After updating an existing container, run **Dev Containers: Rebuild Container** to install the new packages.
+
+VS Code installs rust-analyzer inside the container, where it can use Rust and Cargo without a host Rust installation. Cargo keeps Linux build artifacts separate from the host's `target/` directory. Use the development checks below in the same terminal.
+
+### Rebuilding the dev container
+
+**Warning:** The first rebuild of a container without persistent storage discards its local data, including Codex history. Save anything you need first. Expect to download extensions and sign in to Codex once more.
+
+For such a container, run **Dev Containers: Rebuild Container** once to enable persistent storage. If startup reports that an X11 library such as `libX11-xcb.so.1` is missing, rebuilding also installs the packages listed in `.devcontainer/Dockerfile`.
+
+Subsequent rebuilds in the same workspace reuse Docker volumes for Codex settings, credentials and history, VS Code extensions, Cargo registry and Git dependencies, and Linux build artifacts. Only use Codex in a trusted workspace. Deleting these volumes removes their contents. Keep credentials out of the repository.
 
 ## Run locally
 
-Install [stable Rust with Cargo](https://rustup.rs/) and the platform build tools recommended by the installer. From the repository root, run `cargo run --locked`. The current build prints `Rustfin 0.1.0`. It needs no server or libmpv. Cargo downloads the locked dependencies on the first build.
+Install [stable Rust with Cargo](https://rustup.rs/) and the platform build tools recommended by the installer. Building needs no native media libraries. Running a player window needs libmpv, but no server.
+
+On Windows, if the VS Code **Debug Rustfin** configuration does not find Cargo on
+`PATH`, it falls back to `%USERPROFILE%\.cargo\bin`, the default rustup location.
+After installing Rust, restart VS Code. CodeLLDB details are under
+**Output > LLDB**.
+
+### Install libmpv
+
+Rustfin loads libmpv (client API 2, mpv 0.35 or later) when it starts. It does not bundle it.
+
+- **Debian 12+ or Ubuntu 23.04+** — `sudo apt-get install libmpv2 zenity libx11-6 libx11-xcb1 libxcursor1 libxi6 libxkbcommon-x11-0 libxrandr2`. Older releases that only ship `libmpv.so.1` are not supported.
+- **Other Linux** — Install your distribution's mpv library package (such as `mpv-libs` or `mpv`) and zenity.
+- **Windows** — Get a libmpv development build through [mpv.io](https://mpv.io/installation/) that matches your CPU architecture and put `libmpv-2.dll` next to `rustfin.exe` (for `cargo run`, in `target\debug\`). Rustfin does not search the current directory or `PATH` for it.
+- **macOS** — Playback is not supported. The project builds, but `--version` and `--help` are the only useful commands.
+
+### Play a file
+
+```sh
+cargo run --locked -- "/path/to/my video.mkv"
+```
+
+Quote paths that contain spaces. Put `--` before a file name that starts with a dash (`cargo run --locked -- -- -clip.mp4`). Without a file, Rustfin opens an idle window.
+
+| Input | Action |
+|---|---|
+| `Space` | Play or pause; replay after the end |
+| `Left` / `Right` | Seek 10 seconds |
+| `F` or `F11` | Enter or leave fullscreen (entering needs an open file) |
+| `O` | Choose a file |
+| Drop a file on the window | Play it (depends on the desktop) |
+| `Esc` | Leave fullscreen, or quit when windowed |
+| `Q` or close the window | Quit |
+
+Errors appear in the terminal, the title bar and over the video. The Linux file chooser uses the desktop's XDG portal and falls back to zenity. If zenity is needed but missing, Rustfin reports it; pass the path on the command line instead.
+
+File chooser and drop limitations:
+
+- A zenity that starts but cannot show a window (for example without a display) looks like a cancelled dialog. Check the terminal output.
+- zenity cannot return a path that is not valid UTF-8. Rustfin reports an error; pass such a path on the command line.
+- The portal dialog is attached to the Rustfin window. The zenity dialog is not and may open behind it.
+- On Windows, mpv's child window covers Rustfin's drop target. With mpv 0.36 or later, mpv's own drop handling is turned off, so dropping a file on the video area is expected to do nothing; use `O` instead. With mpv 0.35, mpv may load the dropped item itself, skipping Rustfin's file checks and leaving the old name in the title. Both cases are untested.
+
+### Playback limitations
+
+- Format and codec support is whatever your installed libmpv and FFmpeg provide. Not every file will play, and DRM-protected media will not.
+- Hardware decoding is used when mpv considers it safe, otherwise software decoding. Messages about missing CUDA, VA-API or VDPAU drivers are usually harmless.
+- There is no on-screen control bar, volume control, track or subtitle selection, or resume yet. mpv's default track selection and subtitle loading apply.
+- HDR output and color management are untested.
+- Only open files you trust. Media parsers run inside the Rustfin process, and playlist files can refer to other files or network streams.
 
 ### Preferences
 
-Rustfin reads optional device preferences at startup. It does not write this file yet, and no window uses the settings yet.
+Rustfin reads optional device preferences at startup, including for `--version` and `--help`. It does not write this file yet. `theme` is requested for the native window and its title bar; a Linux window manager may ignore it. `reduced_motion` has no effect yet.
 
 | Platform | File |
 |---|---|
@@ -33,6 +98,24 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
+
+The libmpv integration tests are skipped by default. They need libmpv but no audio device. `repeated_open_close` also needs a display, because it opens and closes 20 real windows. So does the Windows-only `libmpv_surface_recovers_from_a_missed_resize`, which opens one. Leave those windows alone while the tests run.
+
+On Linux:
+
+```sh
+cargo test --workspace --locked -- --ignored
+```
+
+Without a display, add `--skip repeated_open_close`.
+
+On Windows, that command cannot find `libmpv-2.dll`, because Cargo puts the test programs in other folders. With the DLL in `target\debug\`, run this in PowerShell to copy each test program next to it and run the skipped tests:
+
+```powershell
+cargo test --workspace --locked --no-run --message-format=json | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.executable -and $_.profile.test } | ForEach-Object { $exe = Copy-Item $_.executable target\debug -PassThru; & $exe.FullName --ignored; "$($exe.Name) exit=$LASTEXITCODE" }
+```
+
+Every line that ends in `exit=` should show `0`.
 
 ### Optional Docker checks
 

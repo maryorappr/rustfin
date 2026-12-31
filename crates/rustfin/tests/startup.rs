@@ -28,8 +28,11 @@ impl Profile {
         fs::write(path, bytes).unwrap();
     }
 
+    /// Runs the real startup path. `--version` loads preferences like any other
+    /// launch but exits before opening a window, which would block the test.
     fn launch(&self) -> Output {
         Command::new(env!("CARGO_BIN_EXE_rustfin"))
+            .arg("--version")
             .env("APPDATA", &self.0)
             .env("HOME", &self.0)
             .env("XDG_CONFIG_HOME", &self.0)
