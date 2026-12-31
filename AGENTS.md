@@ -15,3 +15,8 @@ development, testing and QA and gives the Git agent the validation results.
 
 Keep merges and release tags separate from routine branch pushes. Only merge
 or tag when the user requests it.
+
+## GitHub issues
+
+When reading, creating or updating GitHub issues, follow
+[the github-issues skill](.claude/skills/github-issues/SKILL.md).
