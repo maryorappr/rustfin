@@ -5,4 +5,5 @@ RUN install -d -o vscode -g vscode /home/vscode/.vscode-server /home/vscode/.vsc
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libx11-6 libx11-xcb1 libxcursor1 libxi6 libxkbcommon-x11-0 libxrandr2 \
+    libmpv2 zenity \
     && rm -rf /var/lib/apt/lists/*

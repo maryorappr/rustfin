@@ -10,7 +10,11 @@
 
 ## Global constraints
 
-The base build must pass offline tests without a server or companion service. Use a disposable stock server for integration checks. All task paths are relative to `crates/rustfin/` unless explicitly marked as workspace paths. The [starter binary](../crates/rustfin/src/main.rs) prints the package version and exits. Add module exports and a test harness before the first startup integration test. Signatures describe module boundaries, with shared ID and time types defined in the owning module.
+The base build must pass offline tests without a server or companion service. Use a disposable stock server for integration checks. All task paths are relative to `crates/rustfin/` unless explicitly marked as workspace paths. Add module exports and a test harness before the first startup integration test. Signatures describe module boundaries, with shared ID and time types defined in the owning module.
+
+## Current status
+
+The [binary](../crates/rustfin/src/main.rs) plays local files in a native winit window through libmpv on Linux (X11 or XWayland), with keyboard controls, a file chooser and drag and drop. Windows support compiles but has not been tested by playing media. The player adapter is in `src/player/mpv.rs`, with tests in the same file. Preferences, a Home screen, the toolkit decision (GPUI or Slint), packaging and all Jellyfin features are still to do, so the unchecked items below remain open, including where part of the behavior exists.
 
 ## Review focus
 

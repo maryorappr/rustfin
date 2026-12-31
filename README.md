@@ -2,13 +2,13 @@
 
 **A native Rust desktop media player for Jellyfin.** The first target is Windows x64. Rustfin will connect directly to an existing Jellyfin server and use libmpv for video and audio playback.
 
-**Project status** — The starter binary prints its name and version, then opens an empty native window that stays open until closed. Jellyfin connection and playback are planned. No license has been selected.
+**Project status** — Rustfin plays local video and audio files in a native window through libmpv, on Linux (X11 or XWayland). Windows support compiles but has not yet been tested by playing media. Jellyfin connection and streaming are planned. No license has been selected.
 
 ## Develop in VS Code with Docker
 
 1. Start Docker with Linux containers and install the VS Code **Dev Containers** extension.
 2. Open the repository folder in VS Code. Press `Ctrl+Shift+P` and select **Dev Containers: Reopen in Container**.
-3. Run `cargo run --locked` in the container terminal. The starter prints `Rustfin 0.1.0` and opens a window, which requires an X11 or XWayland display accessible from the container. Without a display, run `cargo run --locked -- --version` to print the version and exit.
+3. Run `cargo run --locked -- "path/to/a video.mkv"` in the container terminal. This requires an X11 or XWayland display accessible from the container. The container includes libmpv and zenity, but is not configured to reach a host audio device, so expect silent playback there unless you forward PulseAudio or PipeWire. Without a display, run `cargo run --locked -- --version` to print the version and exit. After updating an existing container, run **Dev Containers: Rebuild Container** to install the new packages.
 
 VS Code installs rust-analyzer inside the container, where it can use Rust and Cargo without a host Rust installation. Cargo keeps Linux build artifacts separate from the host's `target/` directory. Use the development checks below in the same terminal.
 
@@ -22,9 +22,49 @@ Subsequent rebuilds in the same workspace reuse Docker volumes for Codex setting
 
 ## Run locally
 
-Install [stable Rust with Cargo](https://rustup.rs/) and the platform build tools recommended by the installer. From the repository root, run `cargo run --locked`. The current build prints `Rustfin 0.1.0` and opens a native window, so it requires a graphical display. It needs no server or libmpv; Cargo downloads the Rust dependencies, including `winit`.
+Install [stable Rust with Cargo](https://rustup.rs/) and the platform build tools recommended by the installer. Building needs no native media libraries. Running a player window needs libmpv, but no server.
 
-On Linux, the window requires an X11 or XWayland display and the X11 runtime libraries. On Debian or Ubuntu, install `libx11-6`, `libx11-xcb1`, `libxcursor1`, `libxi6`, `libxkbcommon-x11-0` and `libxrandr2`.
+### Install libmpv
+
+Rustfin loads libmpv (client API 2, mpv 0.35 or later) when it starts. It does not bundle it.
+
+- **Debian 12+ or Ubuntu 23.04+** — `sudo apt-get install libmpv2 zenity libx11-6 libx11-xcb1 libxcursor1 libxi6 libxkbcommon-x11-0 libxrandr2`. Older releases that only ship `libmpv.so.1` are not supported.
+- **Other Linux** — Install your distribution's mpv library package (such as `mpv-libs` or `mpv`) and zenity.
+- **Windows** — Get a libmpv development build through [mpv.io](https://mpv.io/installation/) that matches your CPU architecture and put `libmpv-2.dll` next to `rustfin.exe` (for `cargo run`, in `target\debug\`). Rustfin does not search the current directory or `PATH` for it.
+- **macOS** — Playback is not supported. The project builds, but `--version` and `--help` are the only useful commands.
+
+### Play a file
+
+```sh
+cargo run --locked -- "/path/to/my video.mkv"
+```
+
+Quote paths that contain spaces. Put `--` before a file name that starts with a dash (`cargo run --locked -- -- -clip.mp4`). Without a file, Rustfin opens an idle window.
+
+| Input | Action |
+|---|---|
+| `Space` | Play or pause; replay after the end |
+| `Left` / `Right` | Seek 10 seconds |
+| `O` | Choose a file |
+| Drop a file on the window | Play it (depends on the desktop) |
+| `Q`, `Esc` or close the window | Quit |
+
+Errors appear in the terminal, the title bar and over the video. The Linux file chooser uses the desktop's XDG portal and falls back to zenity. If zenity is needed but missing, Rustfin reports it; pass the path on the command line instead.
+
+File chooser and drop limitations:
+
+- A zenity that starts but cannot show a window (for example without a display) looks like a cancelled dialog. Check the terminal output.
+- zenity cannot return a path that is not valid UTF-8. Rustfin reports an error; pass such a path on the command line.
+- The portal dialog is attached to the Rustfin window. The zenity dialog is not and may open behind it.
+- On Windows, mpv's child window covers Rustfin's drop target. With mpv 0.36 or later, mpv's own drop handling is turned off, so dropping a file on the video area is expected to do nothing; use `O` instead. With mpv 0.35, mpv may load the dropped item itself, skipping Rustfin's file checks and leaving the old name in the title. Both cases are untested.
+
+### Playback limitations
+
+- Format and codec support is whatever your installed libmpv and FFmpeg provide. Not every file will play, and DRM-protected media will not.
+- Hardware decoding is used when mpv considers it safe, otherwise software decoding. Messages about missing CUDA, VA-API or VDPAU drivers are usually harmless.
+- There is no on-screen control bar, volume control, track or subtitle selection, fullscreen or resume yet. mpv's default track selection and subtitle loading apply.
+- HDR output and color management are untested.
+- Only open files you trust. Media parsers run inside the Rustfin process, and playlist files can refer to other files or network streams.
 
 ## Development checks
 
@@ -34,6 +74,12 @@ Run the same formatting, lint and test checks as CI from the repository root.
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+```
+
+The libmpv integration tests are skipped by default. With libmpv installed, run them without a display or audio device:
+
+```sh
+cargo test --workspace --locked -- --ignored
 ```
 
 ### Optional Docker checks

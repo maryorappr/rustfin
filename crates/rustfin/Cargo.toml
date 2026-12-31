@@ -5,4 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
-winit = { version = "0.30", default-features = false, features = ["x11"] }
+libloading = "0.9.1"
+log = "0.4"
+rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11"] }
