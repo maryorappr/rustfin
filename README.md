@@ -2,7 +2,36 @@
 
 **A native Rust desktop media player for Jellyfin.** The first target is Windows x64. Rustfin will connect directly to an existing Jellyfin server and use libmpv for video and audio playback.
 
-**Project status** — Planning. There is no application build yet. No license has been selected.
+**Project status** — The starter binary prints its name and version, then exits. The desktop window, Jellyfin connection and playback are planned. No license has been selected.
+
+## Run locally
+
+Install [stable Rust with Cargo](https://rustup.rs/) and the platform build tools recommended by the installer. From the repository root, run `cargo run --locked`. The current build prints `Rustfin 0.1.0`. It needs no server, libmpv or third-party crates.
+
+## Development checks
+
+Run the same formatting, lint and test checks as CI from the repository root.
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+```
+
+### Optional Docker checks
+
+With Docker running Linux containers, run these commands from the repository root. No host Rust installation is required.
+
+```sh
+docker build -t rustfin-dev .
+docker run --rm rustfin-dev
+```
+
+The build checks formatting, runs Clippy and tests, and compiles the Linux release binary. Rebuild after editing the source. The container prints the version and exits. Desktop windows and media playback need separate native testing.
+
+## Release builds
+
+Pushing a version tag such as `v0.1.0` runs the [release workflow](.github/workflows/ci.yml). Once all six builds pass, it creates a **draft GitHub release** with Windows ZIP archives and macOS and Linux tarballs for x64 and ARM64. Review the draft before publishing. Windows x64 remains the first target for desktop playback.
 
 ## First playable milestone
 
@@ -32,7 +61,7 @@ These are initial estimates for one experienced developer. Allow **8–13 days**
 
 ## First sprint
 
-- **Day 1** — Create the Rust workspace, add CI and launch a windowed Home screen.
+- **Day 1** — Add startup preferences and launch a windowed Home screen.
 - **Days 2–3** — Embed libmpv, draw a playback overlay and test resizing, keyboard focus and teardown using synthetic media.
 - **Days 4–5** — Verify hardware and software decoding, select the UI toolkit and start the Jellyfin login flow if the rendering checks pass.
 
