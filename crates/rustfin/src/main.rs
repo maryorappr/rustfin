@@ -1,51 +1,29 @@
-use std::error::Error;
+mod app;
+mod chooser;
+mod cli;
+mod player;
+
 use std::io::{self, Write};
-use winit::{
-    application::ApplicationHandler,
-    event::WindowEvent,
-    event_loop::{ActiveEventLoop, EventLoop},
-    window::{Window, WindowId},
-};
+use std::process::ExitCode;
 
-fn main() -> Result<(), Box<dyn Error>> {
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("rustfin: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let command = cli::parse(std::env::args_os().skip(1))
+        .map_err(|error| format!("{error}\n{}", cli::USAGE))?;
     write_banner(io::stdout().lock())?;
-    if std::env::args_os().nth(1).as_deref() == Some("--version".as_ref()) {
-        return Ok(());
-    }
-
-    let mut app = Rustfin::default();
-    EventLoop::new()?.run_app(&mut app)?;
-    if let Some(error) = app.startup_error {
-        return Err(error.into());
-    }
-    Ok(())
-}
-
-#[derive(Default)]
-struct Rustfin {
-    window: Option<Window>,
-    startup_error: Option<winit::error::OsError>,
-}
-
-impl ApplicationHandler for Rustfin {
-    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_some() {
-            return;
-        }
-        let attributes = Window::default_attributes().with_title("Rustfin");
-        match event_loop.create_window(attributes) {
-            Ok(window) => self.window = Some(window),
-            Err(error) => {
-                self.startup_error = Some(error);
-                event_loop.exit();
-            }
-        }
-    }
-
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
-        if matches!(event, WindowEvent::CloseRequested) {
-            event_loop.exit();
-        }
+    match command {
+        cli::Command::Version => Ok(()),
+        cli::Command::Help => Ok(writeln!(io::stdout(), "{}", cli::USAGE)?),
+        cli::Command::Play(file) => app::run(file),
     }
 }
 

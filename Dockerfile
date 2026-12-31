@@ -9,4 +9,4 @@ RUN cargo fmt --all --check \
     && cargo test --workspace --locked \
     && cargo build --release --locked
 
-CMD ["./target/release/rustfin"]
+CMD ["./target/release/rustfin", "--version"]
