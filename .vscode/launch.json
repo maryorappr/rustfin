@@ -16,6 +16,22 @@
           "kind": "bin"
         }
       },
+      "windows": {
+        "cargo": {
+          "args": [
+            "build",
+            "--bin=rustfin",
+            "--locked"
+          ],
+          "filter": {
+            "name": "rustfin",
+            "kind": "bin"
+          },
+          "env": {
+            "PATH": "${env:PATH};${env:USERPROFILE}\\.cargo\\bin"
+          }
+        }
+      },
       "cwd": "${workspaceFolder}"
     },
     {

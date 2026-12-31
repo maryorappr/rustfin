@@ -24,6 +24,11 @@ Subsequent rebuilds in the same workspace reuse Docker volumes for Codex setting
 
 Install [stable Rust with Cargo](https://rustup.rs/) and the platform build tools recommended by the installer. Building needs no native media libraries. Running a player window needs libmpv, but no server.
 
+On Windows, if the VS Code **Debug Rustfin** configuration does not find Cargo on
+`PATH`, it falls back to `%USERPROFILE%\.cargo\bin`, the default rustup location.
+After installing Rust, restart VS Code. CodeLLDB details are under
+**Output > LLDB**.
+
 ### Install libmpv
 
 Rustfin loads libmpv (client API 2, mpv 0.35 or later) when it starts. It does not bundle it.
