@@ -2,7 +2,7 @@
 
 **A native Rust desktop media player for Jellyfin.** The first target is Windows x64. Rustfin will connect directly to an existing Jellyfin server and use libmpv for video and audio playback.
 
-**Project status** — Rustfin plays local video and audio files in a native window through libmpv, on Linux (X11 or XWayland). Windows support compiles but has not yet been tested by playing media. It loads device preferences at startup. Jellyfin connection and streaming are planned. No license has been selected.
+**Project status** — Rustfin plays local video and audio files in a native window through libmpv, on Linux (X11 or XWayland). On Windows, only automated tests with short, silent, uncompressed test clips have been run, on one machine. Compressed formats, sound and manual playback have not been checked there. It loads device preferences at startup. Jellyfin connection and streaming are planned. No license has been selected.
 
 ## Develop in VS Code with Docker
 
@@ -50,9 +50,11 @@ Quote paths that contain spaces. Put `--` before a file name that starts with a 
 |---|---|
 | `Space` | Play or pause; replay after the end |
 | `Left` / `Right` | Seek 10 seconds |
+| `F` or `F11` | Enter or leave fullscreen (entering needs an open file) |
 | `O` | Choose a file |
 | Drop a file on the window | Play it (depends on the desktop) |
-| `Q`, `Esc` or close the window | Quit |
+| `Esc` | Leave fullscreen, or quit when windowed |
+| `Q` or close the window | Quit |
 
 Errors appear in the terminal, the title bar and over the video. The Linux file chooser uses the desktop's XDG portal and falls back to zenity. If zenity is needed but missing, Rustfin reports it; pass the path on the command line instead.
 
@@ -67,7 +69,7 @@ File chooser and drop limitations:
 
 - Format and codec support is whatever your installed libmpv and FFmpeg provide. Not every file will play, and DRM-protected media will not.
 - Hardware decoding is used when mpv considers it safe, otherwise software decoding. Messages about missing CUDA, VA-API or VDPAU drivers are usually harmless.
-- There is no on-screen control bar, volume control, track or subtitle selection, fullscreen or resume yet. mpv's default track selection and subtitle loading apply.
+- There is no on-screen control bar, volume control, track or subtitle selection, or resume yet. mpv's default track selection and subtitle loading apply.
 - HDR output and color management are untested.
 - Only open files you trust. Media parsers run inside the Rustfin process, and playlist files can refer to other files or network streams.
 
@@ -97,11 +99,23 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
-The libmpv integration tests are skipped by default. With libmpv installed, run them without a display or audio device:
+The libmpv integration tests are skipped by default. They need libmpv but no audio device. `repeated_open_close` also needs a display, because it opens and closes 20 real windows. So does the Windows-only `libmpv_surface_recovers_from_a_missed_resize`, which opens one. Leave those windows alone while the tests run.
+
+On Linux:
 
 ```sh
 cargo test --workspace --locked -- --ignored
 ```
+
+Without a display, add `--skip repeated_open_close`.
+
+On Windows, that command cannot find `libmpv-2.dll`, because Cargo puts the test programs in other folders. With the DLL in `target\debug\`, run this in PowerShell to copy each test program next to it and run the skipped tests:
+
+```powershell
+cargo test --workspace --locked --no-run --message-format=json | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.executable -and $_.profile.test } | ForEach-Object { $exe = Copy-Item $_.executable target\debug -PassThru; & $exe.FullName --ignored; "$($exe.Name) exit=$LASTEXITCODE" }
+```
+
+Every line that ends in `exit=` should show `0`.
 
 ### Optional Docker checks
 

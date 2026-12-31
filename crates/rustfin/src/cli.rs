@@ -6,7 +6,8 @@ use std::path::PathBuf;
 pub const USAGE: &str = "Usage: rustfin [--] [FILE]
        rustfin --version | --help
 
-Keys: Space play/pause, Left/Right seek 10 s, O open a file, Q or Esc quit.
+Keys: Space play/pause, Left/Right seek 10 s, F or F11 fullscreen, O open a file,
+Q quit, Esc leave fullscreen or quit.
 A file can also be dropped on the window.";
 
 #[derive(Debug, PartialEq, Eq)]

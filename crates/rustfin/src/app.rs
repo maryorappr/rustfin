@@ -1,16 +1,16 @@
 //! The native window, its input handling and the embedded player.
 
 use crate::chooser;
-use crate::player::mpv::{Event, Output, Player};
 use rustfin::config::Theme;
+use rustfin::player::mpv::{Event, Output, Player};
 use std::path::{Path, PathBuf};
 use winit::{
     application::ApplicationHandler,
     event::{ElementState, KeyEvent, WindowEvent},
     event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy},
     keyboard::{Key, NamedKey},
-    raw_window_handle::{HasWindowHandle, RawWindowHandle},
-    window::{Window, WindowId},
+    raw_window_handle::HasWindowHandle,
+    window::{Fullscreen, Window, WindowId},
 };
 
 const HINT: &str = "Press O or drop a file to play it";
@@ -25,19 +25,35 @@ enum Action {
     TogglePause,
     Seek(i32),
     OpenFile,
+    EnterFullscreen,
+    LeaveFullscreen,
     Quit,
 }
 
-fn action_for(key: &Key) -> Option<Action> {
-    match key.as_ref() {
-        Key::Named(NamedKey::Space) => Some(Action::TogglePause),
-        Key::Named(NamedKey::ArrowLeft) => Some(Action::Seek(-10)),
-        Key::Named(NamedKey::ArrowRight) => Some(Action::Seek(10)),
-        Key::Named(NamedKey::Escape) => Some(Action::Quit),
-        Key::Character("o" | "O") => Some(Action::OpenFile),
-        Key::Character("q" | "Q") => Some(Action::Quit),
-        _ => None,
-    }
+/// The action for a key press. Only seeking repeats while a key is held, so
+/// holding Escape in fullscreen cannot go on to quit.
+fn action_for(key: &Key, repeat: bool, fullscreen: bool) -> Option<Action> {
+    let action = match key.as_ref() {
+        Key::Named(NamedKey::Space) => Action::TogglePause,
+        Key::Named(NamedKey::ArrowLeft) => Action::Seek(-10),
+        Key::Named(NamedKey::ArrowRight) => Action::Seek(10),
+        Key::Named(NamedKey::F11 | NamedKey::Escape) | Key::Character("f" | "F") if fullscreen => {
+            Action::LeaveFullscreen
+        }
+        Key::Named(NamedKey::F11) | Key::Character("f" | "F") => Action::EnterFullscreen,
+        Key::Named(NamedKey::Escape) => Action::Quit,
+        Key::Character("o" | "O") => Action::OpenFile,
+        Key::Character("q" | "Q") => Action::Quit,
+        _ => return None,
+    };
+    (!repeat || matches!(action, Action::Seek(_))).then_some(action)
+}
+
+/// Whether the window may be fullscreen. Only a video may fill the screen, not
+/// the idle window. A file that is still loading counts as media, so this is
+/// checked again if loading fails.
+fn fullscreen_allowed(wanted: bool, has_media: bool) -> bool {
+    wanted && has_media
 }
 
 /// Turns a user-supplied path into an absolute one that names a readable file.
@@ -98,15 +114,10 @@ impl Rustfin {
             .with_title("Rustfin")
             .with_theme(window_theme(self.theme));
         let window = event_loop.create_window(attributes)?;
-        let id = match window.window_handle()?.as_raw() {
-            RawWindowHandle::Xlib(handle) => handle.window as i64,
-            RawWindowHandle::Xcb(handle) => i64::from(handle.window.get()),
-            RawWindowHandle::Win32(handle) => handle.hwnd.get() as i64,
-            _ => return Err("video playback is supported only on Linux (X11) and Windows".into()),
-        };
+        let output = Output::embedded(window.window_handle()?.as_raw())?;
         self.window = Some(window);
 
-        let mut player = Player::new(Output::Window(id))?;
+        let mut player = Player::new(output)?;
         let proxy = self.proxy.clone();
         player.set_wakeup(move || {
             // Fails only once the event loop has closed.
@@ -182,10 +193,45 @@ impl Rustfin {
         }
     }
 
+    fn is_fullscreen(&self) -> bool {
+        self.window
+            .as_ref()
+            .is_some_and(|window| window.fullscreen().is_some())
+    }
+
+    /// Fills the current monitor, or restores the previous window. The window
+    /// system remembers the size, position and maximized state.
+    fn set_fullscreen(&self, fullscreen: bool) {
+        if let Some(window) = &self.window {
+            window.set_fullscreen(fullscreen.then_some(Fullscreen::Borderless(None)));
+        }
+    }
+
+    fn has_media(&self) -> bool {
+        self.player.as_ref().is_some_and(Player::has_media)
+    }
+
+    /// Reports a file that could not be played. Leaves fullscreen unless another
+    /// video is still active.
+    fn playback_failed(&self, reason: &str) {
+        self.report(&format!("Cannot play {}: {reason}", self.current_name));
+        let fullscreen = self.is_fullscreen();
+        if fullscreen && !fullscreen_allowed(fullscreen, self.has_media()) {
+            self.set_fullscreen(false);
+        }
+    }
+
     fn perform(&mut self, action: Action, event_loop: &ActiveEventLoop) {
         let result = match (action, &self.player) {
             (Action::Quit, _) => return event_loop.exit(),
             (Action::OpenFile, _) => return self.choose_file(),
+            (Action::LeaveFullscreen, _) => return self.set_fullscreen(false),
+            (Action::EnterFullscreen, _) => {
+                if fullscreen_allowed(true, self.has_media()) {
+                    self.set_fullscreen(true);
+                }
+                return;
+            }
             (Action::TogglePause, Some(player)) => player.toggle_pause(),
             (Action::Seek(seconds), Some(player)) => player.seek(seconds),
             (_, None) => return,
@@ -213,9 +259,7 @@ impl ApplicationHandler<UserEvent> for Rustfin {
                 while let Some(event) = self.player.as_ref().and_then(Player::poll_event) {
                     match event {
                         Event::Loaded => self.set_title(&self.current_name),
-                        Event::Failed(reason) => {
-                            self.report(&format!("Cannot play {}: {reason}", self.current_name))
-                        }
+                        Event::Failed(reason) => self.playback_failed(&reason),
                     }
                 }
             }
@@ -240,6 +284,11 @@ impl ApplicationHandler<UserEvent> for Rustfin {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::DroppedFile(file) => self.open(&file),
+            WindowEvent::Resized(_) => {
+                if let Some(player) = &self.player {
+                    player.fit_surface();
+                }
+            }
             WindowEvent::KeyboardInput {
                 event:
                     KeyEvent {
@@ -251,9 +300,7 @@ impl ApplicationHandler<UserEvent> for Rustfin {
                 is_synthetic: false,
                 ..
             } => {
-                if let Some(action) = action_for(&logical_key)
-                    && (!repeat || matches!(action, Action::Seek(_)))
-                {
+                if let Some(action) = action_for(&logical_key, repeat, self.is_fullscreen()) {
                     self.perform(action, event_loop);
                 }
             }
@@ -279,22 +326,72 @@ mod tests {
         assert_eq!(window_theme(Theme::Dark), Some(WindowTheme::Dark));
     }
 
+    fn named(key: NamedKey) -> Key {
+        Key::Named(key)
+    }
+
+    fn character(key: &str) -> Key {
+        Key::Character(key.into())
+    }
+
     #[test]
     fn keys_map_to_playback_actions() {
+        for (key, action) in [
+            (named(NamedKey::Space), Some(Action::TogglePause)),
+            (named(NamedKey::ArrowLeft), Some(Action::Seek(-10))),
+            (character("O"), Some(Action::OpenFile)),
+            (character("q"), Some(Action::Quit)),
+            (character("x"), None),
+        ] {
+            assert_eq!(action_for(&key, false, false), action, "{key:?}");
+            assert_eq!(action_for(&key, false, true), action, "{key:?}");
+        }
+    }
+
+    #[test]
+    fn fullscreen_keys_toggle_and_escape_leaves_before_quitting() {
+        for key in [character("f"), character("F"), named(NamedKey::F11)] {
+            assert_eq!(
+                action_for(&key, false, false),
+                Some(Action::EnterFullscreen)
+            );
+            assert_eq!(action_for(&key, false, true), Some(Action::LeaveFullscreen));
+        }
+        let escape = named(NamedKey::Escape);
         assert_eq!(
-            action_for(&Key::Named(NamedKey::Space)),
-            Some(Action::TogglePause)
+            action_for(&escape, false, true),
+            Some(Action::LeaveFullscreen)
         );
-        assert_eq!(
-            action_for(&Key::Named(NamedKey::ArrowLeft)),
-            Some(Action::Seek(-10))
-        );
-        assert_eq!(
-            action_for(&Key::Character("O".into())),
-            Some(Action::OpenFile)
-        );
-        assert_eq!(action_for(&Key::Character("q".into())), Some(Action::Quit));
-        assert_eq!(action_for(&Key::Character("x".into())), None);
+        assert_eq!(action_for(&escape, false, false), Some(Action::Quit));
+    }
+
+    #[test]
+    fn a_failed_load_leaves_fullscreen_only_without_media() {
+        // Entering works while a file is loading, before it turns out to be bad.
+        assert!(fullscreen_allowed(true, true));
+        // The load failed and nothing is left to play, so fullscreen ends.
+        assert!(!fullscreen_allowed(true, false));
+        // A failure never puts a windowed player in fullscreen.
+        assert!(!fullscreen_allowed(false, true));
+        assert!(!fullscreen_allowed(false, false));
+    }
+
+    #[test]
+    fn only_seeking_repeats_while_a_key_is_held() {
+        for fullscreen in [false, true] {
+            for key in [
+                character("f"),
+                named(NamedKey::F11),
+                named(NamedKey::Escape),
+                named(NamedKey::Space),
+            ] {
+                assert_eq!(action_for(&key, true, fullscreen), None, "{key:?}");
+            }
+            assert_eq!(
+                action_for(&named(NamedKey::ArrowRight), true, fullscreen),
+                Some(Action::Seek(10))
+            );
+        }
     }
 
     #[test]

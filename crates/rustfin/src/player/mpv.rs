@@ -14,6 +14,7 @@ use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::fmt;
 use std::path::Path;
 use std::ptr;
+use winit::raw_window_handle::RawWindowHandle;
 
 #[cfg(windows)]
 const LIBRARY_NAMES: &[&str] = &["libmpv-2.dll", "mpv-2.dll"];
@@ -150,6 +151,80 @@ fn open_library(name: &str) -> Result<Library, libloading::Error> {
     unsafe { Library::new(name) }
 }
 
+/// Win32 access to the child window that mpv creates inside ours.
+#[cfg(windows)]
+mod surface {
+    use std::ffi::{c_int, c_void};
+    use std::ptr;
+
+    type Hwnd = *mut c_void;
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct Rect {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+
+    const SWP_NOZORDER: u32 = 0x0004;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    const SWP_NOOWNERZORDER: u32 = 0x0200;
+    const SWP_NOSENDCHANGING: u32 = 0x0400;
+    const SWP_ASYNCWINDOWPOS: u32 = 0x4000;
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn FindWindowExW(parent: Hwnd, after: Hwnd, class: *const u16, title: *const u16) -> Hwnd;
+        fn GetClientRect(window: Hwnd, rect: *mut Rect) -> c_int;
+        fn SetWindowPos(
+            window: Hwnd,
+            after: Hwnd,
+            x: c_int,
+            y: c_int,
+            width: c_int,
+            height: c_int,
+            flags: u32,
+        ) -> c_int;
+    }
+
+    /// The size of a window's client area, or `None` if the window is gone.
+    pub fn client_size(window: i64) -> Option<(i32, i32)> {
+        let mut rect = Rect::default();
+        // SAFETY: `rect` is writable, and a stale handle makes the call fail.
+        let found = unsafe { GetClientRect(window as Hwnd, &mut rect) } != 0;
+        found.then_some((rect.right, rect.bottom))
+    }
+
+    /// Resizes mpv's child window. Does nothing until mpv has created it.
+    pub fn resize(parent: i64, (width, height): (i32, i32)) {
+        // "mpv", the class name mpv registers for its windows.
+        let class = [b'm', b'p', b'v', 0].map(u16::from);
+        // SAFETY: `class` is NUL-terminated and outlives the call. Stale or null
+        // handles make these calls fail without other effects.
+        unsafe {
+            let child = FindWindowExW(parent as Hwnd, ptr::null_mut(), class.as_ptr(), ptr::null());
+            if !child.is_null() {
+                // Asynchronous, so a busy mpv cannot block the event loop.
+                SetWindowPos(
+                    child,
+                    ptr::null_mut(),
+                    0,
+                    0,
+                    width,
+                    height,
+                    SWP_ASYNCWINDOWPOS
+                        | SWP_NOACTIVATE
+                        | SWP_NOZORDER
+                        | SWP_NOOWNERZORDER
+                        | SWP_NOSENDCHANGING,
+                );
+            }
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct PlayerError(String);
 
@@ -171,9 +246,22 @@ pub enum Event {
 pub enum Output {
     /// Render inside the native window with this X11 ID or Win32 handle.
     Window(i64),
-    /// Decode without a display or audio device.
-    #[cfg(test)]
+    /// Decode without a display or audio device, for tests.
     Null,
+}
+
+impl Output {
+    /// Renders inside an existing window, which must outlive the player.
+    pub fn embedded(window: RawWindowHandle) -> Result<Self, PlayerError> {
+        match window {
+            RawWindowHandle::Xlib(handle) => Ok(Self::Window(handle.window as i64)),
+            RawWindowHandle::Xcb(handle) => Ok(Self::Window(i64::from(handle.window.get()))),
+            RawWindowHandle::Win32(handle) => Ok(Self::Window(handle.hwnd.get() as i64)),
+            _ => Err(PlayerError(
+                "video playback is supported only on Linux (X11) and Windows".into(),
+            )),
+        }
+    }
 }
 
 /// Tells events of the latest load apart from those of files it replaced.
@@ -208,6 +296,8 @@ pub struct Player {
     api: Api,
     handle: Handle,
     correlation: Correlation,
+    #[cfg(windows)]
+    output: Output,
     // Boxed twice so that the callback receives a stable, thin pointer.
     wakeup: Option<Box<Wakeup>>,
 }
@@ -225,6 +315,8 @@ impl Player {
             api,
             handle,
             correlation: Correlation::default(),
+            #[cfg(windows)]
+            output,
             wakeup: None,
         };
 
@@ -256,7 +348,6 @@ impl Player {
                     player.set_option("gpu-context", "x11egl")?;
                 }
             }
-            #[cfg(test)]
             Output::Null => {
                 player.set_option("vo", "null")?;
                 player.set_option("ao", "null")?;
@@ -341,6 +432,26 @@ impl Player {
             .map_err(|error| PlayerError(error.to_string()))?;
         // Show file names and errors literally, without property expansion.
         self.command(&[c"raw", c"show-text", &message, c"8000"])
+    }
+
+    /// Makes the video fill its window. Call this whenever the window is resized.
+    ///
+    /// mpv follows the window by itself, but on Windows it can miss a resize that
+    /// arrives from another program while it is still applying an earlier one. It
+    /// skips a resize if its child window already has the new size, and the
+    /// earlier resize then takes effect last. So this never skips one.
+    pub fn fit_surface(&self) {
+        #[cfg(windows)]
+        if let Output::Window(window) = self.output
+            && let Some(size) = surface::client_size(window)
+        {
+            surface::resize(window, size);
+        }
+    }
+
+    /// Whether a file is loading, playing or paused, including at its end.
+    pub fn has_media(&self) -> bool {
+        self.property(c"path").is_some()
     }
 
     pub fn property(&self, name: &CStr) -> Option<String> {
@@ -546,9 +657,11 @@ mod tests {
         let mut player = Player::new(Output::Null).unwrap();
         player.set_wakeup(|| {});
         player.seek(10).unwrap(); // Nothing loaded yet.
+        assert!(!player.has_media());
 
         player.load(&video).unwrap();
         assert_eq!(wait_for_event(&player), Event::Loaded);
+        assert!(player.has_media());
         player.toggle_pause().unwrap();
         assert_eq!(player.property(c"pause").as_deref(), Some("yes"));
         player.toggle_pause().unwrap();
@@ -563,11 +676,81 @@ mod tests {
         assert_eq!(player.property(c"pause").as_deref(), Some("no"));
 
         player.load(&garbage).unwrap();
+        assert!(player.has_media()); // Fullscreen is allowed while it loads.
         assert!(matches!(wait_for_event(&player), Event::Failed(_)));
+        assert!(!player.has_media()); // The application now leaves fullscreen.
 
         player.load(&video).unwrap();
         assert_eq!(wait_for_event(&player), Event::Loaded);
         drop(player); // Must return while media is still playing.
         fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires libmpv and a display; run with `cargo test -- --ignored`"]
+    fn libmpv_surface_recovers_from_a_missed_resize() {
+        use winit::application::ApplicationHandler;
+        use winit::event::WindowEvent;
+        use winit::event_loop::{ActiveEventLoop, EventLoop};
+        use winit::platform::pump_events::EventLoopExtPumpEvents;
+        use winit::platform::windows::EventLoopBuilderExtWindows;
+        use winit::raw_window_handle::HasWindowHandle;
+        use winit::window::{Window, WindowId};
+
+        // The player is declared first, so it is dropped before its window.
+        #[derive(Default)]
+        struct Host(Option<(Player, Window)>);
+
+        impl ApplicationHandler for Host {
+            fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+                let window = event_loop
+                    .create_window(Window::default_attributes().with_title("Rustfin test"))
+                    .unwrap();
+                let output = Output::embedded(window.window_handle().unwrap().as_raw()).unwrap();
+                self.0 = Some((Player::new(output).unwrap(), window));
+            }
+
+            fn window_event(&mut self, _: &ActiveEventLoop, _: WindowId, _: WindowEvent) {}
+        }
+
+        /// Waits until the video has the wrong size, or fills the window.
+        fn wait_for_surface(
+            event_loop: &mut EventLoop<()>,
+            host: &mut Host,
+            wrong: Option<(i32, i32)>,
+        ) {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            loop {
+                event_loop.pump_app_events(Some(Duration::from_millis(10)), host);
+                let (player, window) = host.0.as_ref().unwrap();
+                let number = |name| player.property(name)?.parse::<i32>().ok();
+                let surface = number(c"osd-dimensions/w").zip(number(c"osd-dimensions/h"));
+                // Read every time, since desktop tools may resize the window.
+                let window: (i32, i32) = window.inner_size().into();
+                if surface == Some(wrong.unwrap_or(window)) {
+                    return;
+                }
+                assert!(
+                    Instant::now() < deadline,
+                    "window={window:?}, wrong={wrong:?}, surface={surface:?}"
+                );
+            }
+        }
+
+        let mut event_loop = EventLoop::builder().with_any_thread(true).build().unwrap();
+        let mut host = Host::default();
+        wait_for_surface(&mut event_loop, &mut host, None);
+
+        // The state that a missed resize leaves behind.
+        let wrong = (300, 200);
+        let Output::Window(window) = host.0.as_ref().unwrap().0.output else {
+            unreachable!()
+        };
+        surface::resize(window, wrong);
+        wait_for_surface(&mut event_loop, &mut host, Some(wrong));
+
+        host.0.as_ref().unwrap().0.fit_surface();
+        wait_for_surface(&mut event_loop, &mut host, None);
     }
 }

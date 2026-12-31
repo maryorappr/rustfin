@@ -1,7 +1,6 @@
 mod app;
 mod chooser;
 mod cli;
-mod player;
 
 use std::env;
 use std::io::{self, Write};
