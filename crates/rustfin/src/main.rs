@@ -1,6 +1,19 @@
+use std::env;
 use std::io::{self, Write};
 
+use rustfin::Startup;
+use rustfin::config::{Preferences, preferences_path, read_preferences};
+
 fn main() -> io::Result<()> {
+    let loaded = match preferences_path(|name| env::var_os(name)) {
+        Some(path) => read_preferences(&path),
+        None => Ok(Preferences::default()),
+    };
+    let startup = Startup::new(loaded);
+    if let Some(error) = startup.recovered_from {
+        // Startup must continue even when stderr is closed.
+        let _ = writeln!(io::stderr(), "Using default preferences: {error}.");
+    }
     write_banner(io::stdout().lock())
 }
 
