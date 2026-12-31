@@ -14,6 +14,10 @@ VS Code installs rust-analyzer inside the container, where it can use Rust and C
 
 ### Rebuilding the dev container
 
+If you use Magpie, set the host environment variable `RUSTFIN_DOCKER_NETWORK` to the existing Docker network where Magpie has the alias `magpie`. For example, on Windows run `[Environment]::SetEnvironmentVariable('RUSTFIN_DOCKER_NETWORK', 'rustfin-personal', 'User')` in PowerShell. Fully quit and reopen VS Code once so it sees the setting. Each rebuild will join that network automatically.
+
+Leave the variable unset to use Docker's default bridge. If the configured network is missing, Docker cannot create the container. Start the service that provides the network or unset the variable and restart VS Code.
+
 **Warning:** The first rebuild of a container without persistent storage discards its local data, including Codex history. Save anything you need first. Expect to download extensions and sign in to Codex once more.
 
 For such a container, run **Dev Containers: Rebuild Container** once to enable persistent storage. If startup reports that an X11 library such as `libX11-xcb.so.1` is missing, rebuilding also installs the packages listed in `.devcontainer/Dockerfile`.
