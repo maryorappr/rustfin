@@ -29,8 +29,8 @@ limits. A few [manual tests](#remaining-manual-tests) remain.
 | Dragging between monitors by hand | **Not checked** | **Not checked** |
 | Keyboard focus | **Measured.** Tab and Shift+Tab move, Space presses | **Measured.** Tab and Shift+Tab move, Space presses |
 | Focus and button code | **Source only.** Standard `Button` widget | **Source only.** Roles, labels, focus borders and Tab handling written by hand |
-| UI Automation | **Measured.** Button names, roles and Invoke work; text is exposed | **Measured.** Button names, roles and Invoke work; both text elements have empty names because the prototype did not give them accessible names |
-| Narrator or NVDA | **Not checked** | **Not checked** |
+| UI Automation, checked by script | **Measured.** Button names, roles and Invoke work; text is exposed | **Measured.** Button names, roles and Invoke work; both text elements have empty names because the prototype did not give them accessible names |
+| Narrator or NVDA announcements, judged by a person | **Not checked** | **Not checked** |
 | Playback CPU, median of three runs [4] | **Measured.** 5.31% of one core | **Measured.** 23.27% of one core |
 | Peak working set, median of three runs [4] | **Measured.** 244.1 MB | **Measured.** 168.2 MB |
 | Hardware decoding (`hwdec-current`) | **Measured.** `nvdec` | **Measured.** `d3d11va-copy` |
@@ -39,6 +39,8 @@ limits. A few [manual tests](#remaining-manual-tests) remain.
 | Missing file | **Measured.** Exits 1 with a message | **Measured.** Exits 1 with a message |
 | Normal close [5] | **Measured.** 20 of 20 exited 0 | **Measured.** 20 of 20 exited 0 |
 | Release executable size, without libmpv | **Measured.** 30.5 MB | **Measured.** 42.5 MB |
+| Portable folder on the development computer [7] | **Measured.** Pass | **Measured.** Pass |
+| Portable folder size, with libmpv | **Measured.** 148.1 MB | **Measured.** 160.0 MB |
 | Build with the GNU Rust toolchain | **Measured.** Plain `cargo build` works | **Measured.** Needs precompiled shaders and a target path without spaces |
 | Installer and clean computer | **Not checked** | **Not checked** |
 | Toolkit licence | **Source only.** Choice of GPL-3.0-only, Slint Royalty-free 2.0 or paid Slint Software 3.0 | **Source only.** Apache-2.0 |
@@ -63,6 +65,7 @@ Notes:
    instead of the app window.
 6. After a round trip from 120 to 96 and back to 120 DPI, the video area changed
    from 1200x675 to 1203x683 in Slint and 1200x676 in GPUI.
+7. One run per toolkit. See [Portable folder test](#portable-folder-test).
 
 ### How CPU was measured
 
@@ -81,6 +84,30 @@ GPUI copies frames through CPU memory, while Slint renders with OpenGL. They als
 used different decoders. This compares the prototypes as built, not the toolkits
 in general. Only the player's own CPU time is counted, not GPU use or work done
 by other Windows processes.
+
+### Portable folder test
+
+Each release executable was copied to its own folder with the same
+`libmpv-2.dll` and nothing else. Each ran once with `PATH` limited to the Windows,
+System32 and Windows PowerShell folders.
+
+| File | Size in bytes |
+| --- | --- |
+| `slint-prototype.exe` | 30,533,929 |
+| `gpui-prototype.exe` | 42,457,973 |
+| `libmpv-2.dll` | 117,549,568 |
+
+Both prototypes opened the 1080p clip and the picture changed between two
+captures. Pause and Play worked through UI Automation. Both exited 0 after a
+normal window close.
+
+The import tables of both executables and `libmpv-2.dll` list only Windows system
+DLLs and API sets, and all of them resolved on this computer. Import tables do
+not show DLLs loaded while running, such as `libmpv-2.dll` itself or graphics
+driver files.
+
+This validates a portable folder on the development computer only. It does not
+validate an installer or a clean computer. Sound and smoothness were not judged.
 
 **Spike limitation:** The Slint prototype's [`mpv.rs`](slint/src/mpv.rs) passes
 mpv a pointer to a stack-local GL resolver. mpv may keep it after
@@ -144,8 +171,10 @@ $video = '<path to the 1080p video>'
    Check text size, sharpness, button positions and clicks on both monitors.
 3. Turn on Narrator with Ctrl+Windows+Enter. Tab through the controls. Each
    button must announce its name and role and work with Space. Turn Narrator
-   off with the same keys. Repeat with NVDA if it is installed.
+   off with the same keys. Repeat with NVDA if it is installed. The scripted UI
+   Automation checks do not replace this test.
 
 Then update the comparison and the
-[toolkit decision](../docs/design.md#toolkit-decision). GPU use and an installer
-on a clean computer also remain unchecked. Those need separate work.
+[toolkit decision](../docs/design.md#toolkit-decision). GPU use, an installer and
+a clean computer also remain unchecked. The portable folder test does not cover
+them. Those need separate work.

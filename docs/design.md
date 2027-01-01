@@ -49,6 +49,10 @@ Use one application crate initially. Split a module into another crate only wher
 
 Both prototypes passed the scripted playback, mouse, keyboard, resize, monitor move, file error and closing checks. The dedicated close runs reported no hardware decoding.
 
+Both also ran from a portable folder holding only the executable and `libmpv-2.dll`, with `PATH` limited to Windows folders. This was on the development computer, so it does not validate an installer or a clean computer. See [Portable folder test](../prototypes/README.md#portable-folder-test).
+
+Automated UI Automation checks cover screen reader support only in part. They show what each prototype exposes, not what Narrator or NVDA announces. A person still needs to test that.
+
 ### Known limits
 
 - **Window position after fullscreen.** After using the fullscreen button and then Escape, the Slint window came back at the right size but the wrong position in 2 of 4 runs. An earlier UI Automation press of the same button restored the position in both failing runs, so the fault is intermittent. In both failures the window had first opened on a 96 DPI side monitor. In both passes it had opened on the 120 DPI primary monitor. The cause is unknown. Rustfin's current window code also uses winit, so check this when building the real UI.
@@ -57,7 +61,7 @@ Both prototypes passed the scripted playback, mouse, keyboard, resize, monitor m
 
 ### Not checked
 
-- Narrator or NVDA
+- Narrator or NVDA announcements, judged by a person
 - Sound and smoothness, judged by a person
 - Dragging the window between monitors by hand
 - GPU use
