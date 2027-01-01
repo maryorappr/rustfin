@@ -2,7 +2,7 @@
 
 use crate::chooser;
 use rustfin::config::Theme;
-use rustfin::player::mpv::{Event, Output, Player};
+use rustfin::player::mpv::{Event, Output, Player, SpeedStep};
 use std::path::{Path, PathBuf};
 use winit::{
     application::ApplicationHandler,
@@ -24,19 +24,29 @@ enum UserEvent {
 enum Action {
     TogglePause,
     Seek(i32),
+    AdjustVolume(i32),
+    ToggleMute,
+    AdjustSpeed(SpeedStep),
+    ResetSpeed,
     OpenFile,
     EnterFullscreen,
     LeaveFullscreen,
     Quit,
 }
 
-/// The action for a key press. Only seeking repeats while a key is held, so
-/// holding Escape in fullscreen cannot go on to quit.
+/// The action for a key press. Seeking and volume adjustment repeat while a
+/// key is held; holding Escape in fullscreen cannot go on to quit.
 fn action_for(key: &Key, repeat: bool, fullscreen: bool) -> Option<Action> {
     let action = match key.as_ref() {
         Key::Named(NamedKey::Space) => Action::TogglePause,
         Key::Named(NamedKey::ArrowLeft) => Action::Seek(-10),
         Key::Named(NamedKey::ArrowRight) => Action::Seek(10),
+        Key::Named(NamedKey::ArrowUp) => Action::AdjustVolume(5),
+        Key::Named(NamedKey::ArrowDown) => Action::AdjustVolume(-5),
+        Key::Named(NamedKey::Backspace) => Action::ResetSpeed,
+        Key::Character("m" | "M") => Action::ToggleMute,
+        Key::Character("[") => Action::AdjustSpeed(SpeedStep::Down),
+        Key::Character("]") => Action::AdjustSpeed(SpeedStep::Up),
         Key::Named(NamedKey::F11 | NamedKey::Escape) | Key::Character("f" | "F") if fullscreen => {
             Action::LeaveFullscreen
         }
@@ -46,7 +56,7 @@ fn action_for(key: &Key, repeat: bool, fullscreen: bool) -> Option<Action> {
         Key::Character("q" | "Q") => Action::Quit,
         _ => return None,
     };
-    (!repeat || matches!(action, Action::Seek(_))).then_some(action)
+    (!repeat || matches!(action, Action::Seek(_) | Action::AdjustVolume(_))).then_some(action)
 }
 
 /// Whether the window may be fullscreen. Only a video may fill the screen, not
@@ -234,6 +244,10 @@ impl Rustfin {
             }
             (Action::TogglePause, Some(player)) => player.toggle_pause(),
             (Action::Seek(seconds), Some(player)) => player.seek(seconds),
+            (Action::AdjustVolume(points), Some(player)) => player.adjust_volume(points),
+            (Action::ToggleMute, Some(player)) => player.toggle_mute(),
+            (Action::AdjustSpeed(step), Some(player)) => player.adjust_speed(step),
+            (Action::ResetSpeed, Some(player)) => player.reset_speed(),
             (_, None) => return,
         };
         if let Err(error) = result {
@@ -339,6 +353,14 @@ mod tests {
         for (key, action) in [
             (named(NamedKey::Space), Some(Action::TogglePause)),
             (named(NamedKey::ArrowLeft), Some(Action::Seek(-10))),
+            (named(NamedKey::ArrowRight), Some(Action::Seek(10))),
+            (named(NamedKey::ArrowUp), Some(Action::AdjustVolume(5))),
+            (named(NamedKey::ArrowDown), Some(Action::AdjustVolume(-5))),
+            (character("m"), Some(Action::ToggleMute)),
+            (character("M"), Some(Action::ToggleMute)),
+            (character("["), Some(Action::AdjustSpeed(SpeedStep::Down))),
+            (character("]"), Some(Action::AdjustSpeed(SpeedStep::Up))),
+            (named(NamedKey::Backspace), Some(Action::ResetSpeed)),
             (character("O"), Some(Action::OpenFile)),
             (character("q"), Some(Action::Quit)),
             (character("x"), None),
@@ -377,20 +399,31 @@ mod tests {
     }
 
     #[test]
-    fn only_seeking_repeats_while_a_key_is_held() {
+    fn only_seeking_and_volume_repeat_while_a_key_is_held() {
         for fullscreen in [false, true] {
             for key in [
                 character("f"),
                 named(NamedKey::F11),
                 named(NamedKey::Escape),
                 named(NamedKey::Space),
+                character("m"),
+                character("M"),
+                character("["),
+                character("]"),
+                named(NamedKey::Backspace),
+                character("o"),
+                character("q"),
             ] {
                 assert_eq!(action_for(&key, true, fullscreen), None, "{key:?}");
             }
-            assert_eq!(
-                action_for(&named(NamedKey::ArrowRight), true, fullscreen),
-                Some(Action::Seek(10))
-            );
+            for (key, action) in [
+                (NamedKey::ArrowLeft, Action::Seek(-10)),
+                (NamedKey::ArrowRight, Action::Seek(10)),
+                (NamedKey::ArrowUp, Action::AdjustVolume(5)),
+                (NamedKey::ArrowDown, Action::AdjustVolume(-5)),
+            ] {
+                assert_eq!(action_for(&named(key), true, fullscreen), Some(action));
+            }
         }
     }
 

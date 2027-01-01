@@ -49,14 +49,18 @@ Quote paths that contain spaces. Put `--` before a file name that starts with a 
 | Input | Action |
 |---|---|
 | `Space` | Play or pause; replay after the end |
-| `Left` / `Right` | Seek 10 seconds |
+| `Left` / `Right` | Seek 10 seconds (hold to repeat) |
+| `Up` / `Down` | Raise or lower volume by 5 points, from 0 to 100 (hold to repeat) |
+| `M` | Toggle mute |
+| `[` / `]` | Decrease or increase speed to the next multiple of 0.1x, from 0.25x to 4x |
+| `Backspace` | Reset speed to 1x |
 | `F` or `F11` | Enter or leave fullscreen (entering needs an open file) |
 | `O` | Choose a file |
 | Drop a file on the window | Play it (depends on the desktop) |
 | `Esc` | Leave fullscreen, or quit when windowed |
 | `Q` or close the window | Quit |
 
-Errors appear in the terminal, the title bar and over the video. The Linux file chooser uses the desktop's XDG portal and falls back to zenity. If zenity is needed but missing, Rustfin reports it; pass the path on the command line instead.
+Errors appear in the terminal, the title bar and over the video. Playback controls have no effect until a file is open. The Linux file chooser uses the desktop's XDG portal and falls back to zenity. If zenity is needed but missing, Rustfin reports it; pass the path on the command line instead.
 
 File chooser and drop limitations:
 
@@ -69,7 +73,7 @@ File chooser and drop limitations:
 
 - Format and codec support is whatever your installed libmpv and FFmpeg provide. Not every file will play, and DRM-protected media will not.
 - Hardware decoding is used when mpv considers it safe, otherwise software decoding. Messages about missing CUDA, VA-API or VDPAU drivers are usually harmless.
-- There is no on-screen control bar, volume control, track or subtitle selection, or resume yet. mpv's default track selection and subtitle loading apply.
+- There is no on-screen control bar, track or subtitle selection, or resume yet. mpv's default track selection and subtitle loading apply.
 - HDR output and color management are untested.
 - Only open files you trust. Media parsers run inside the Rustfin process, and playlist files can refer to other files or network streams.
 

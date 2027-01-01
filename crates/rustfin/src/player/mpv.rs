@@ -242,6 +242,13 @@ pub enum Event {
     Failed(String),
 }
 
+/// The direction of a playback speed change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpeedStep {
+    Down,
+    Up,
+}
+
 #[derive(Clone, Copy)]
 pub enum Output {
     /// Render inside the native window with this X11 ID or Win32 handle.
@@ -411,6 +418,9 @@ impl Player {
     }
 
     pub fn toggle_pause(&self) -> Result<(), PlayerError> {
+        if !self.has_media() {
+            return Ok(());
+        }
         if self.property(c"eof-reached").as_deref() == Some("yes") {
             self.command(&[c"seek", c"0", c"absolute"])?;
             return self.command(&[c"set", c"pause", c"no"]);
@@ -425,6 +435,54 @@ impl Player {
         }
         let seconds = number(seconds);
         self.command(&[c"osd-msg-bar", c"seek", &seconds])
+    }
+
+    /// Adjusts mpv's volume in points, bounded to the usual 0..100 range.
+    pub fn adjust_volume(&self, points: i32) -> Result<(), PlayerError> {
+        if !self.has_media() {
+            return Ok(());
+        }
+        let volume = self.numeric_property(c"volume")?;
+        let value = number(bounded_volume(volume, points));
+        self.command(&[c"osd-msg-bar", c"set", c"volume", &value])
+    }
+
+    pub fn toggle_mute(&self) -> Result<(), PlayerError> {
+        if !self.has_media() {
+            return Ok(());
+        }
+        self.command(&[c"osd-msg", c"cycle", c"mute"])
+    }
+
+    /// Moves the speed to the next multiple of 0.1x in the given direction,
+    /// bounded to 0.25x..4x.
+    pub fn adjust_speed(&self, step: SpeedStep) -> Result<(), PlayerError> {
+        if !self.has_media() {
+            return Ok(());
+        }
+        let speed = self.numeric_property(c"speed")?;
+        let value = speed_argument(stepped_speed(speed, step));
+        self.command(&[c"osd-msg", c"set", c"speed", &value])
+    }
+
+    pub fn reset_speed(&self) -> Result<(), PlayerError> {
+        if !self.has_media() {
+            return Ok(());
+        }
+        self.command(&[c"osd-msg", c"set", c"speed", c"1.00"])
+    }
+
+    fn numeric_property(&self, name: &CStr) -> Result<f64, PlayerError> {
+        let value = self
+            .property(name)
+            .and_then(|value| value.parse::<f64>().ok());
+        match value {
+            Some(value) if value.is_finite() => Ok(value),
+            _ => Err(PlayerError(format!(
+                "could not read libmpv {}",
+                name.to_string_lossy()
+            ))),
+        }
     }
 
     pub fn show_message(&self, message: &str) -> Result<(), PlayerError> {
@@ -541,6 +599,28 @@ fn number(value: i32) -> CString {
     CString::new(value.to_string()).expect("digits contain no NUL")
 }
 
+fn bounded_volume(current: f64, points: i32) -> i32 {
+    (current + f64::from(points)).round().clamp(0.0, 100.0) as i32
+}
+
+/// The next multiple of 0.1x strictly above or below the current speed, in
+/// hundredths of 1x. The lower bound, 0.25x, is off that grid, so stepping up
+/// from it gives 0.3x and later steps still reach exactly 1x.
+fn stepped_speed(current: f64, step: SpeedStep) -> i32 {
+    // Whole hundredths absorb floating-point error, such as 0.30000000000000004.
+    let hundredths = (current * 100.0).round().clamp(25.0, 400.0) as i32;
+    let next = match step {
+        SpeedStep::Up => (hundredths / 10 + 1) * 10,
+        SpeedStep::Down => (hundredths - 1) / 10 * 10,
+    };
+    next.clamp(25, 400)
+}
+
+fn speed_argument(hundredths: i32) -> CString {
+    CString::new(format!("{}.{:02}", hundredths / 100, hundredths % 100))
+        .expect("digits contain no NUL")
+}
+
 #[cfg(unix)]
 fn path_argument(path: &Path) -> Result<CString, PlayerError> {
     use std::os::unix::ffi::OsStrExt;
@@ -611,6 +691,114 @@ mod tests {
         assert!(!correlation.is_current(4));
         correlation.request(Some(5)).unwrap();
         assert!(correlation.is_current(5));
+    }
+
+    #[test]
+    fn volume_adjustments_are_bounded() {
+        assert_eq!(bounded_volume(98.0, 5), 100);
+        assert_eq!(bounded_volume(2.0, -5), 0);
+        assert_eq!(bounded_volume(50.0, 5), 55);
+    }
+
+    #[test]
+    fn speed_steps_follow_a_tenth_grid_within_bounds() {
+        use SpeedStep::{Down, Up};
+        for (current, step, expected) in [
+            (0.25, Down, 25),
+            (0.25, Up, 30),
+            (0.30, Down, 25),
+            (0.35, Down, 30),
+            (1.0, Down, 90),
+            (1.0, Up, 110),
+            (3.95, Up, 400),
+            (4.0, Up, 400),
+            (4.0, Down, 390),
+            // Values just off the grid count as being on it.
+            (0.1 + 0.2, Up, 40),
+            (0.1 + 0.2, Down, 25),
+            (0.999_999, Up, 110),
+            (1.000_001, Down, 90),
+        ] {
+            assert_eq!(stepped_speed(current, step), expected, "{current} {step:?}");
+        }
+        assert_eq!(speed_argument(25).as_bytes(), b"0.25");
+        assert_eq!(speed_argument(100).as_bytes(), b"1.00");
+        assert_eq!(speed_argument(400).as_bytes(), b"4.00");
+    }
+
+    #[test]
+    fn speed_steps_up_from_the_minimum_reach_exactly_one() {
+        let mut speed = 0.25;
+        for expected in [30, 40, 50, 60, 70, 80, 90, 100] {
+            let next = stepped_speed(speed, SpeedStep::Up);
+            assert_eq!(next, expected);
+            speed = f64::from(next) / 100.0;
+        }
+    }
+
+    #[test]
+    #[ignore = "requires libmpv; run with `cargo test -- --ignored`"]
+    fn libmpv_keyboard_controls_change_properties_only_with_media() {
+        let directory =
+            std::env::temp_dir().join(format!("rustfin controls {}", std::process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        let video = directory.join("clip.y4m");
+        fs::write(&video, synthetic_video()).unwrap();
+        let player = Player::new(Output::Null).unwrap();
+        let set = |name, value| player.command(&[c"set", name, value]).unwrap();
+        let assert_number = |name: &CStr, expected: f64| {
+            let actual = player.numeric_property(name).unwrap();
+            assert!(
+                (actual - expected).abs() < 1e-4,
+                "{name:?}: {actual}, expected {expected}"
+            );
+        };
+
+        // Without media, nothing changes. Speed starts away from 1x so that an
+        // unwanted reset would show.
+        set(c"volume", c"50");
+        set(c"speed", c"1.50");
+        assert_eq!(player.property(c"pause").as_deref(), Some("no"));
+        player.toggle_pause().unwrap();
+        assert_eq!(player.property(c"pause").as_deref(), Some("no"));
+        player.adjust_volume(-5).unwrap();
+        assert_number(c"volume", 50.0);
+        player.toggle_mute().unwrap();
+        assert_eq!(player.property(c"mute").as_deref(), Some("no"));
+        player.adjust_speed(SpeedStep::Up).unwrap();
+        assert_number(c"speed", 1.5);
+        player.reset_speed().unwrap();
+        assert_number(c"speed", 1.5);
+        set(c"speed", c"1.00");
+
+        player.load(&video).unwrap();
+        assert_eq!(wait_for_event(&player), Event::Loaded);
+        player.toggle_pause().unwrap();
+        assert_eq!(player.property(c"pause").as_deref(), Some("yes"));
+        player.adjust_volume(-5).unwrap();
+        assert_number(c"volume", 45.0);
+        set(c"volume", c"98");
+        player.adjust_volume(5).unwrap();
+        assert_number(c"volume", 100.0);
+        player.toggle_mute().unwrap();
+        wait_for_property(&player, c"mute", "yes");
+        player.toggle_mute().unwrap();
+        wait_for_property(&player, c"mute", "no");
+        for (start, step, expected) in [
+            (c"1.00", SpeedStep::Up, 1.1),
+            (c"0.25", SpeedStep::Down, 0.25),
+            (c"0.25", SpeedStep::Up, 0.3),
+            (c"4.00", SpeedStep::Up, 4.0),
+            (c"1.00", SpeedStep::Down, 0.9),
+        ] {
+            set(c"speed", start);
+            player.adjust_speed(step).unwrap();
+            assert_number(c"speed", expected);
+        }
+        player.reset_speed().unwrap(); // From the 0.9x asserted above.
+        assert_number(c"speed", 1.0);
+        drop(player);
+        fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]
