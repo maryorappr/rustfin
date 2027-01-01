@@ -149,7 +149,7 @@ Sign in to a standard Jellyfin server, browse an authorized library, play an epi
 | [6 · Additional Jellyfin media](docs/player-plan.md#phase-6) | 6–12 | Browse and play music, personal videos and live television where the server offers them. |
 | [7 · Release and performance](docs/player-plan.md#phase-7) | 5–9 | Install and update a Windows x64 player independently of any optional backend. |
 
-These are initial estimates for one experienced developer. Allow **8–13 days** for first playback with resume and **40–70 days** for the desktop pilot, before contingency, hardware availability and release review. Revisit estimates after the rendering prototype.
+These are initial estimates for one experienced developer. Allow **8–13 days** for first playback with resume and **40–70 days** for the desktop pilot, before contingency, hardware availability and release review. Revisit these estimates as implementation progresses.
 
 ## Start here
 
@@ -162,7 +162,7 @@ These are initial estimates for one experienced developer. Allow **8–13 days**
 
 - **Day 1** — Launch a windowed Home screen using the startup state.
 - **Days 2–3** — Embed libmpv, draw a playback overlay and test resizing, keyboard focus and teardown using synthetic media.
-- **Days 4–5** — Verify hardware and software decoding, select the UI toolkit and start the Jellyfin login flow if the rendering checks pass.
+- **Days 4–5** — Verify hardware and software decoding and start the Jellyfin login flow if the rendering checks pass. The UI toolkit is [Slint](docs/design.md#toolkit-decision).
 
 ## Optional server integration
 

@@ -34,7 +34,34 @@ Jellyfin controls library visibility, account permissions, watched state, playba
 | `crates/rustfin/src/window.rs` and `input.rs` | Window restoration, fullscreen, shortcuts and OS integration |
 | `crates/rustfin/tests/` | Isolated account, protocol, UI state and playback scenarios |
 
-Use one application crate initially. Split a module into another crate only where portability, reuse or a build boundary justifies it. Toolkit choice remains open until phase 0. Keep unsafe native calls behind a narrow adapter with documented ownership and teardown.
+Use one application crate initially. Split a module into another crate only where portability, reuse or a build boundary justifies it. The UI toolkit is Slint, as explained in [Toolkit decision](#toolkit-decision). Keep unsafe native calls behind a narrow adapter with documented ownership and teardown.
+
+## Toolkit decision
+
+**Rustfin will use Slint 1.19.1 for its native UI.** It was compared with GPUI 0.3.0 using two small libmpv players on one Windows x64 computer. The [prototype notes](../prototypes/README.md) hold the full comparison.
+
+### Reasons
+
+- **Less CPU time in our prototypes.** Playing the same 1080p H.264 clip, Slint used a median of 5.31% of one core and GPUI used 23.27%. The prototypes used different render paths and video decoders, so this compares them as built, not the toolkits in general.
+- **Direct video path.** mpv renders with OpenGL into the Slint window. The GPUI prototype copies each frame through CPU memory.
+- **Less accessibility code.** Slint's standard button handles focus and exposes its name and role. Its text is exposed too. In the GPUI prototype this code is written by hand. Its two text elements have empty names because the prototype did not give them accessible names; this may not be a GPUI limit.
+- **Simpler build.** Slint builds with plain `cargo build` on the GNU Rust toolchain. GPUI needs precompiled shaders and a target path without spaces.
+
+Both prototypes passed the scripted playback, mouse, keyboard, resize, monitor move, file error and closing checks. The dedicated close runs reported no hardware decoding.
+
+### Known limits
+
+- **Window position after fullscreen.** After using the fullscreen button and then Escape, the Slint window came back at the right size but the wrong position in 2 of 4 runs. An earlier UI Automation press of the same button restored the position in both failing runs, so the fault is intermittent. In both failures the window had first opened on a 96 DPI side monitor. In both passes it had opened on the 120 DPI primary monitor. The cause is unknown. Rustfin's current window code also uses winit, so check this when building the real UI.
+- **Memory.** Slint's median peak working set was 244.1 MB, compared with 168.2 MB for GPUI.
+- **Licence.** Slint offers GPL-3.0-only, Royalty-free 2.0 or a paid licence. Rustfin has no licence yet. **This is an open decision for the project owner.** Settle both before distributing binaries.
+
+### Not checked
+
+- Narrator or NVDA
+- Sound and smoothness, judged by a person
+- Dragging the window between monitors by hand
+- GPU use
+- An installer or a clean computer
 
 ## Session and playback lifecycle
 
