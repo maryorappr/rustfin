@@ -1,0 +1,16 @@
+[package]
+name = "gpui-prototype"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone: keeps this throwaway package out of the main workspace.
+[workspace]
+
+[dependencies]
+async-channel = "2"
+gpui = "=0.3.0"
+gpui_platform = "=0.3.0"
+# Same major/minor as gpui's own dependency, so the RenderImage frame type matches.
+image = "0.25.1"
+libloading = "0.8"

@@ -4,7 +4,7 @@
 
 **Architecture** — An event-driven desktop UI consumes a Jellyfin API adapter and controls libmpv. Keep session state independent from the video surface so the application can recover from network and renderer failures.
 
-**Tech stack** — Rust stable, Cargo, Tokio, reqwest, serde, SQLite for disposable caches, an OS credential vault and libmpv. Select GPUI or Slint after phase 0.
+**Tech stack** — Rust stable, Cargo, Tokio, reqwest, serde, SQLite for disposable caches, an OS credential vault, libmpv and Slint for the UI ([toolkit decision](design.md#toolkit-decision)).
 
 **Spec** — [Architecture](design.md) · [Release tests](validation.md) · [Roadmap](../README.md)
 
@@ -14,7 +14,7 @@ The base build must pass offline tests without a server or companion service. Us
 
 ## Current status
 
-The [binary](../crates/rustfin/src/main.rs) plays local files in a native winit window through libmpv on Linux (X11 or XWayland), with keyboard controls, a file chooser and drag and drop. On Windows, only automated tests with short, silent, uncompressed test clips have been run, on one machine. Compressed formats, sound and manual playback have not been checked there. The player adapter is in `src/player/mpv.rs`, with tests in the same file and in `tests/surface.rs`. Tests that need libmpv are skipped by default. At startup the binary loads versioned preferences and requests the saved theme for the window. A Home screen, preference editing, the toolkit decision (GPUI or Slint), packaging and all Jellyfin features are still to do, so the unchecked items below remain open, including where part of the behavior exists.
+The [binary](../crates/rustfin/src/main.rs) plays local files in a native winit window through libmpv on Linux (X11 or XWayland), with keyboard controls, a file chooser and drag and drop. On Windows, only automated tests with short, silent, uncompressed test clips have been run, on one machine. Compressed formats, sound and manual playback have not been checked there. The player adapter is in `src/player/mpv.rs`, with tests in the same file and in `tests/surface.rs`. Tests that need libmpv are skipped by default. At startup the binary loads versioned preferences and requests the saved theme for the window. Slint is the [chosen UI toolkit](design.md#toolkit-decision), but the binary does not use it yet. The Slint UI, a Home screen, preference editing, packaging and all Jellyfin features are still to do, so the unchecked items below remain open, including where part of the behavior exists.
 
 ## Review focus
 

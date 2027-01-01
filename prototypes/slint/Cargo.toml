@@ -1,0 +1,19 @@
+[package]
+name = "slint-prototype"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Standalone: keeps this throwaway package out of the main workspace.
+[workspace]
+
+[dependencies]
+libloading = "0.8"
+# Only the winit backend and the OpenGL (FemtoVG) renderer that the video needs.
+slint = { version = "=1.19.1", default-features = false, features = [
+    "accessibility",
+    "backend-winit",
+    "compat-1-2",
+    "renderer-femtovg",
+    "std",
+] }
